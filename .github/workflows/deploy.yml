@@ -1,10 +1,17 @@
 name: deploy
 
-# Deploys site/ to GitHub Pages (maps-dev.straatwijsheid.nl). Candidates of the map are put in site/ by a later step.
+# Deploys to GitHub Pages (maps-dev.straatwijsheid.nl). A candidate of the map is a release of this repository with the asset site.zip
+# (a whole static site, built elsewhere); the newest release is deployed, or the one named by `tag`. With no release, the placeholder in site/.
+# Release assets, not commits: tile files are large and binary.
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag that holds site.zip (empty: the newest release)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -23,6 +30,19 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+      - name: Take the candidate from a release, if there is one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          tag=${TAG:-$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName // ""')}
+          if [ -z "$tag" ]; then echo "no release: deploying the placeholder"; exit 0; fi
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern site.zip --output "$RUNNER_TEMP/site.zip"
+          rm -rf site && mkdir site && unzip -q "$RUNNER_TEMP/site.zip" -d site
+          test -f site/index.html && test -f site/robots.txt
+          grep -q 'noindex' site/index.html
+          touch site/.nojekyll
+          echo "deploying candidate $tag"
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
