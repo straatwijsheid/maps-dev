@@ -1,7 +1,7 @@
 name: deploy
 
 # Deploys to GitHub Pages (maps-dev.straatwijsheid.nl). A candidate of the map is a release of this repository with the asset site.zip
-# (a whole static site, built elsewhere); the newest release is deployed, or the one named by `tag`. With no release, the placeholder in site/.
+# (a whole static site, built elsewhere); the one named by `tag` is deployed. With no tag (and on every push to main) the placeholder in site/ is deployed: staging is idle unless a candidate is put there.
 # Release assets, not commits: tile files are large and binary.
 on:
   push:
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag that holds site.zip (empty: the newest release)"
+        description: "Release tag that holds site.zip (empty: no candidate, the placeholder is deployed)"
         required: false
         default: ""
 
@@ -35,8 +35,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: |
-          tag=${TAG:-$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName // ""')}
-          if [ -z "$tag" ]; then echo "no release: deploying the placeholder"; exit 0; fi
+          # staging is idle unless a candidate is asked for by name: a push to main or an empty tag deploys the placeholder
+          tag=$TAG
+          if [ -z "$tag" ]; then echo "no candidate named: deploying the placeholder"; exit 0; fi
           gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern site.zip --output "$RUNNER_TEMP/site.zip"
           rm -rf site && mkdir site && unzip -q "$RUNNER_TEMP/site.zip" -d site
           test -f site/index.html && test -f site/robots.txt
